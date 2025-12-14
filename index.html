@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>КТ3 IndexedDB</title>
+<style>
+    body {font-family: Arial; margin: 20px;}
+    table {border-collapse: collapse; width: 100%; margin-top: 20px;}
+    th, td {border: 1px solid #999; padding: 8px; text-align: left;}
+    th {background: #f0f0f0;}
+    .action {color: blue; cursor: pointer; margin-right: 10px;}
+    .action:hover {text-decoration: underline;}
+    .delete {color: red;}
+    input {padding: 5px; width: 200px; margin-right: 10px;}
+    button {padding: 5px 10px;}
+</style>
+</head>
+<body>
+
+<h2>IndexedDB - простая база</h2>
+
+Ключ: <input type="text" id="keyInput" placeholder="ключ (уникальный)">
+<br><br>
+Значение: <input type="text" id="valueInput" placeholder="значение">
+<button onclick="saveItem()">Добавить / Сохранить</button>
+
+<br><br>
+
+<table id="dataTable">
+    <thead>
+        <tr>
+            <th>Ключ</th>
+            <th>Значение (кликните для редактирования)</th>
+            <th>Действия</th>
+        </tr>
+    </thead>
+    <tbody></tbody>
+</table>
+
+<script>
+const dbName = "MySimpleDB";
+const storeName = "keyvalue";
+let db; // глобальная переменная
+
+// ЗАДАНИЕ 1 - открытие соединения
+let request = indexedDB.open(dbName, 1);
+
+// onupgradeneeded - создание хранилища если его нет
+request.onupgradeneeded = function(event) {
+    db = event.target.result;
+    
+    if (!db.objectStoreNames.contains(storeName)) {
+        db.createObjectStore(storeName, { keyPath: "key" });
+    }
+};
+
+// onsuccess - сохраняю db
+request.onsuccess = function(event) {
+    db = event.target.result;
+    updateTable(); // сразу показать данные
+    console.log("База открыта успешно");
+};
+
+// onerror
+request.onerror = function(event) {
+    console.error("Ошибка открытия БД:", event.target.errorCode);
+};
+
+// ЗАДАНИЕ 2 - перерисовка таблицы
+function updateTable() {
+    let tbody = document.querySelector("#dataTable tbody");
+    tbody.innerHTML = "";
+
+    let transaction = db.transaction([storeName], "readonly");
+    let store = transaction.objectStore(storeName);
+    let getAll = store.getAll();
+
+    getAll.onsuccess = function() {
+        let data = getAll.result;
+
+        if (data.length === 0) {
+            let tr = document.createElement("tr");
+            tr.innerHTML = `<td colspan="3" style="text-align:center;">База данных пуста</td>`;
+            tbody.appendChild(tr);
+            return;
+        }
+
+        data.forEach(item => {
+            let tr = document.createElement("tr");
+
+            // Ключ
+            let tdKey = document.createElement("td");
+            tdKey.textContent = item.key;
+            tr.appendChild(tdKey);
+
+            // Значение (можно редачить в таблице)
+            let tdValue = document.createElement("td");
+            tdValue.textContent = item.value;
+            tdValue.contentEditable = true; 
+            tdValue.style.minWidth = "200px";
+            tr.appendChild(tdValue);
+
+            // Действия
+            let tdActions = document.createElement("td");
+            tdActions.innerHTML = `
+                <span class='action' onclick='updateItem("${item.key}")'>Изменить</span>
+                <span class='action delete' onclick='deleteItem("${item.key}")'>Удалить</span>
+            `;
+            tr.appendChild(tdActions);
+
+            tbody.appendChild(tr);
+        });
+    };
+}
+
+// ЗАДАНИЕ 3 - добавление новой записи
+function saveItem() {
+    let key = document.getElementById("keyInput").value.trim();
+    let value = document.getElementById("valueInput").value.trim();
+
+    if (key === "") {
+        alert("Ключ не может быть пустым!");
+        return;
+    }
+
+    let transaction = db.transaction([storeName], "readwrite");
+    let store = transaction.objectStore(storeName);
+    
+    let request = store.put({ key: key, value: value }); // put = добавить или обновить
+
+    request.onsuccess = function() {
+        alert("Запись успешно добавлена/обновлена");
+        document.getElementById("keyInput").value = "";
+        document.getElementById("valueInput").value = "";
+        updateTable();
+    };
+
+    request.onerror = function() {
+        alert("Ошибка при сохранении записи");
+    };
+}
+
+// ЗАДАНИЕ 4 - обновление записи (беру значение из редактируемой ячейки)
+function updateItem(key) {
+    // нахождение строчки с этим ключом
+    let rows = document.querySelectorAll("#dataTable tbody tr");
+    let targetRow = null;
+    
+    for (let row of rows) {
+        if (row.cells[0].textContent === key) {
+            targetRow = row;
+            break;
+        }
+    }
+
+    if (!targetRow) return;
+
+    let newValue = targetRow.cells[1].textContent.trim();
+
+    let transaction = db.transaction([storeName], "readwrite");
+    let store = transaction.objectStore(storeName);
+    
+    let request = store.put({ key: key, value: newValue });
+
+    request.onsuccess = function() {
+        alert("Запись успешно изменена");
+        updateTable(); 
+    };
+
+    request.onerror = function() {
+        alert("Ошибка при изменении");
+    };
+}
+
+// ЗАДАНИЕ 5 - удаление записи
+function deleteItem(key) {
+    if (!confirm(`Удалить запись с ключом "${key}"?`)) {
+        return;
+    }
+
+    let transaction = db.transaction([storeName], "readwrite");
+    let store = transaction.objectStore(storeName);
+    
+    let request = store.delete(key);
+
+    request.onsuccess = function() {
+        alert("Запись успешно удалена");
+        updateTable();
+    };
+
+    request.onerror = function() {
+        alert("Ошибка при удалении");
+    };
+}
+</script>
+
+</body>
+</html>
